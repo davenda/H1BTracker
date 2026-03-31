@@ -3,12 +3,15 @@
 import "dotenv/config";
 import { defineConfig } from "prisma/config";
 
+const url = process.env["DATABASE_URL"] ?? "file:./dev.db";
+
 export default defineConfig({
   schema: "prisma/schema.prisma",
   migrations: {
     path: "prisma/migrations",
   },
+  // For Prisma CLI tools (generate, etc). Runtime uses the adapter in prisma.ts.
   datasource: {
-    url: process.env["DATABASE_URL"],
+    url: url.startsWith("file:") ? url : "file:./dev.db",
   },
 });
