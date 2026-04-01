@@ -25,7 +25,7 @@ function SegBtn({ active, onClick, children }: { active: boolean; onClick: () =>
     <button onClick={onClick} style={{
       background: active ? "linear-gradient(135deg,#7c4dff,#b47cff)" : C.cardAlt,
       color: active ? "#fff" : C.muted,
-      border: active ? "none" : `1px solid ${C.border}`,
+      border: active ? "1.5px solid rgba(124,77,255,0.5)" : `1.5px solid ${C.border}`,
       borderRadius: 10, padding: "8px 16px", fontSize: 13, fontWeight: 600,
       cursor: "pointer", boxShadow: active ? "0 4px 16px rgba(124,77,255,0.35)" : "none",
     }}>{children}</button>
@@ -182,7 +182,7 @@ export function AddCaseForm({ onCreate, cases = [] }: AddCaseFormProps) {
       const userId = session?.user?.id ?? crypto.randomUUID();
       const { processingStatus: ps, finalStatus } = splitCaseStatus(caseStatus as import("@/types").CaseStatus);
       const processingStatus = isPremium ? "Premium Processing" : ps;
-      await onCreate({ ...form, processingStatus, finalStatus, consultant: form.consultant.trim() || "N/A", userId });
+      await onCreate({ ...form, lotteryStatus: form.lotteryStatus || "Pending", processingStatus, finalStatus, consultant: form.consultant.trim() || "N/A", userId });
       setForm(DEFAULT);
       setIsPremium(false);
       setCaseStatus("Not Started");
@@ -246,7 +246,7 @@ export function AddCaseForm({ onCreate, cases = [] }: AddCaseFormProps) {
           </FormField>
           <FormField label="Current Lottery Status">
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              {LOTTERY_STATUSES.map(s => <SegBtn key={s} active={form.lotteryStatus === s} onClick={() => set("lotteryStatus", s)}>{s}</SegBtn>)}
+              {LOTTERY_STATUSES.map(s => <SegBtn key={s} active={form.lotteryStatus === s} onClick={() => set("lotteryStatus", form.lotteryStatus === s ? "" : s)}>{s}</SegBtn>)}
             </div>
           </FormField>
           {form.lotteryStatus === "Selected" && (
@@ -264,7 +264,7 @@ export function AddCaseForm({ onCreate, cases = [] }: AddCaseFormProps) {
               <FormField label="Case Status">
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                   {CASE_STATUS_MAIN.map(s => (
-                    <SegBtn key={s} active={caseStatus === s} onClick={() => setCaseStatus(s)}>
+                    <SegBtn key={s} active={caseStatus === s} onClick={() => setCaseStatus(prev => prev === s ? "Not Started" : s)}>
                       {s}
                     </SegBtn>
                   ))}
@@ -275,7 +275,7 @@ export function AddCaseForm({ onCreate, cases = [] }: AddCaseFormProps) {
               <FormField label="RFE">
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                   {CASE_STATUS_RFE.map(s => (
-                    <SegBtn key={s} active={caseStatus === s} onClick={() => setCaseStatus(s)}>
+                    <SegBtn key={s} active={caseStatus === s} onClick={() => setCaseStatus(prev => prev === s ? "Not Started" : s)}>
                       {s}
                     </SegBtn>
                   ))}

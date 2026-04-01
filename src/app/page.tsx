@@ -34,8 +34,8 @@ export default function Home() {
   const isPulling = useRef(false);
 
   // ── Load cases; extracted so it can be called on refresh ──────────────
-  const loadCases = useCallback((currentSession: typeof session) => {
-    setLoading(true);
+  const loadCases = useCallback((currentSession: typeof session, showSpinner = true) => {
+    if (showSpinner) setLoading(true);
     setError(null);
     return fetch("/api/cases")
       .then((r) => r.json())
@@ -52,11 +52,13 @@ export default function Home() {
         }
       })
       .catch(() => setError("Failed to load cases."))
-      .finally(() => setLoading(false));
+      .finally(() => { if (showSpinner) setLoading(false); });
   }, []);
 
   useEffect(() => {
     loadCases(session);
+    const interval = setInterval(() => loadCases(session, false), 3_000);
+    return () => clearInterval(interval);
   }, [session, loadCases]);
 
   // ── Touch handlers ─────────────────────────────────────────────────────

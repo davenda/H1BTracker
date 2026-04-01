@@ -9,6 +9,11 @@ export function WaffleChart({ data, total }: WaffleChartProps) {
   const { palette: C } = useTheme();
   const COLS = 10, ROWS = 10, CELLS = COLS * ROWS;
   const [hovered, setHovered] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+
+  const active = selected ?? hovered;
+
+  const toggle = (fill: string) => setSelected(prev => prev === fill ? null : fill);
 
   const cells: string[] = [];
   let filled = 0;
@@ -20,17 +25,18 @@ export function WaffleChart({ data, total }: WaffleChartProps) {
 
   return (
     <div>
-      <div style={{ display: "grid", gridTemplateColumns: `repeat(${COLS}, 1fr)`, gap: 3, marginBottom: 16 }}>
+      <div style={{ display: "grid", gridTemplateColumns: `repeat(${COLS}, 1fr)`, gap: 4, marginBottom: 16 }}>
         {cells.map((color, i) => (
           <div key={i} style={{
             aspectRatio: "1", borderRadius: 3, background: color,
-            opacity: hovered !== null && hovered !== color ? 0.3 : 1,
-            transition: "opacity 0.15s, transform 0.1s",
-            transform: hovered === color ? "scale(1.15)" : "scale(1)",
-            cursor: "default",
+            opacity: active !== null && active !== color ? 0.25 : 1,
+            filter: active === color ? "brightness(1.2)" : "none",
+            transition: "opacity 0.15s, filter 0.15s",
+            cursor: "pointer",
           }}
-            onMouseEnter={() => setHovered(color)}
-            onMouseLeave={() => setHovered(null)}
+            onClick={() => toggle(color)}
+            onPointerEnter={(e) => { if (e.pointerType === "mouse" && !selected) setHovered(color); }}
+            onPointerLeave={(e) => { if (e.pointerType === "mouse") setHovered(null); }}
           />
         ))}
       </div>
@@ -39,12 +45,13 @@ export function WaffleChart({ data, total }: WaffleChartProps) {
           const pct = total ? Math.round((d.value / total) * 100) : 0;
           return (
             <div key={i}
-              style={{ display: "flex", alignItems: "center", gap: 6, cursor: "default" }}
-              onMouseEnter={() => setHovered(d.fill)}
-              onMouseLeave={() => setHovered(null)}
+              style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}
+              onClick={() => toggle(d.fill)}
+              onPointerEnter={(e) => { if (e.pointerType === "mouse" && !selected) setHovered(d.fill); }}
+              onPointerLeave={(e) => { if (e.pointerType === "mouse") setHovered(null); }}
             >
               <div style={{ width: 10, height: 10, borderRadius: 2, background: d.fill, flexShrink: 0 }} />
-              <span style={{ fontSize: 12, color: hovered === d.fill ? C.text : C.muted, fontWeight: hovered === d.fill ? 700 : 400, transition: "all 0.15s" }}>
+              <span style={{ fontSize: 12, color: active === d.fill ? C.text : C.muted, fontWeight: active === d.fill ? 700 : 400, transition: "all 0.15s" }}>
                 {d.name} <span style={{ color: d.fill, fontWeight: 700 }}>{d.value}</span>
                 <span style={{ color: C.muted, fontWeight: 400 }}> ({pct}%)</span>
               </span>
