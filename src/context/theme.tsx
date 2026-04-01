@@ -72,19 +72,19 @@ type ThemeContextValue = {
 };
 
 export const ThemeCtx = createContext<ThemeContextValue>({
-  palette: DARK,
-  isDark: true,
+  palette: LIGHT,
+  isDark: false,
   toggle: () => {},
 });
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [isDark, setIsDark] = useState(true);
+  const [isDark, setIsDark] = useState(false);
   const [mounted, setMounted] = useState(false);
 
   // Read localStorage only after mount — never during SSR
   useEffect(() => {
     const stored = localStorage.getItem("h1b_theme");
-    if (stored === "light") setIsDark(false);
+    if (stored === "dark") setIsDark(true);
     setMounted(true);
   }, []);
 
@@ -95,9 +95,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     });
   };
 
-  // Until mounted, always serve the DARK palette so server & first client paint match exactly
+  // Until mounted, always serve the LIGHT palette so server & first client paint match exactly
   return (
-    <ThemeCtx.Provider value={{ palette: mounted ? (isDark ? DARK : LIGHT) : DARK, isDark: mounted ? isDark : true, toggle }}>
+    <ThemeCtx.Provider value={{ palette: mounted ? (isDark ? DARK : LIGHT) : LIGHT, isDark: mounted ? isDark : false, toggle }}>
       {children}
     </ThemeCtx.Provider>
   );

@@ -1,11 +1,11 @@
 "use client";
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useTheme } from "@/context/theme";
 import { useBreak } from "@/context/theme";
 import { Avatar } from "@/components/ui/Avatar";
 import { Pill } from "@/components/ui/StatusPill";
 import type { H1BCase, CaseFormState } from "@/types";
-import { LOTTERY_STATUSES, PROCESSING_STATUSES, FINAL_STATUSES } from "@/types";
+import { LOTTERY_STATUSES, CASE_STATUS_MAIN, CASE_STATUS_RFE, mergeCaseStatus, splitCaseStatus } from "@/types";
 
 
 /** Mask an email: dave@example.com → d***@example.com */
@@ -19,20 +19,61 @@ function RadioSection({ label, current, options, onSelect }: {
   label: string; current: string; options: readonly string[]; onSelect: (v: string) => void;
 }) {
   const { palette: C } = useTheme();
+  const [localVal, setLocalVal] = useState(current);
+  const prevRef = useRef<string>(current);
+
+  const handleClick = (v: string) => {
+    if (v === localVal) {
+      const prev = prevRef.current;
+      prevRef.current = localVal;
+      setLocalVal(prev);
+      onSelect(prev);
+    } else {
+      prevRef.current = localVal;
+      setLocalVal(v);
+      onSelect(v);
+    }
+  };
+
   return (
     <div>
       <div style={{ fontSize: 11, color: C.purpleLight, fontWeight: 700, letterSpacing: 1, textTransform: "uppercase", marginBottom: 12 }}>{label}</div>
-      <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         {options.map(o => (
-          <button key={o} onClick={() => onSelect(o)} style={{
+          <button key={o} onClick={() => handleClick(o)} style={{
             display: "flex", alignItems: "center", gap: 10, textAlign: "left", cursor: "pointer",
-            background: current === o ? "linear-gradient(135deg,rgba(124,77,255,0.15),rgba(180,124,255,0.08))" : C.cardAlt,
-            border: current === o ? `1.5px solid ${C.purple}` : `1px solid ${C.border}`,
+            background: localVal === o ? "linear-gradient(135deg,rgba(124,77,255,0.15),rgba(180,124,255,0.08))" : C.cardAlt,
+            border: localVal === o ? `1.5px solid ${C.purple}` : `1px solid ${C.border}`,
             borderRadius: 12, padding: "9px 14px",
           }}>
-            <div style={{ width: 16, height: 16, borderRadius: "50%", flexShrink: 0, border: current === o ? `5px solid ${C.purple}` : `2px solid ${C.muted}` }} />
-            <span style={{ fontSize: 13, fontWeight: current === o ? 700 : 400, color: current === o ? C.text : C.muted }}>{o}</span>
-            {current === o && <Pill label={o} />}
+            <div style={{ width: 16, height: 16, borderRadius: "50%", flexShrink: 0, border: localVal === o ? `5px solid ${C.purple}` : `2px solid ${C.muted}` }} />
+            <span style={{ fontSize: 13, fontWeight: localVal === o ? 700 : 400, color: localVal === o ? C.text : C.muted }}>{o}</span>
+            {localVal === o && <Pill label={o} />}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ── Processing Type toggle ─────────────────────────────────────────────────
+function ProcessingTypeToggle({ isPremium, onChange }: { isPremium: boolean; onChange: (v: boolean) => void }) {
+  const { palette: C } = useTheme();
+  const [local, setLocal] = useState(isPremium);
+  const toggle = (v: boolean) => { setLocal(v); onChange(v); };
+  return (
+    <div>
+      <div style={{ fontSize: 11, color: C.purpleLight, fontWeight: 700, letterSpacing: 1, textTransform: "uppercase", marginBottom: 12 }}>Processing Type</div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        {([["Regular Processing", false], ["Premium Processing", true]] as [string, boolean][]).map(([label, val]) => (
+          <button key={label} onClick={() => toggle(val)} style={{
+            display: "flex", alignItems: "center", gap: 10, textAlign: "left", cursor: "pointer",
+            background: local === val ? "linear-gradient(135deg,rgba(124,77,255,0.15),rgba(180,124,255,0.08))" : C.cardAlt,
+            border: local === val ? `1.5px solid ${C.purple}` : `1px solid ${C.border}`,
+            borderRadius: 12, padding: "9px 14px",
+          }}>
+            <div style={{ width: 16, height: 16, borderRadius: "50%", flexShrink: 0, border: local === val ? `5px solid ${C.purple}` : `2px solid ${C.muted}` }} />
+            <span style={{ fontSize: 13, fontWeight: local === val ? 700 : 400, color: local === val ? C.text : C.muted }}>{label}</span>
           </button>
         ))}
       </div>
@@ -50,6 +91,23 @@ export function MyCaseView({ entry, onUpdate, onDelete }: MyCaseViewProps) {
   const { palette: C } = useTheme();
   const { isMobile } = useBreak();
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const currentCaseStatus = mergeCaseStatus(entry.processingStatus, entry.finalStatus);
+  const isPremiumProcessing = entry.processingStatus === "Premium Processing";
+
+  const handleCaseStatusUpdate = (status: string) => {
+    const { processingStatus, finalStatus } = splitCaseStatus(status as import("@/types").CaseStatus);
+    onUpdate(entry.id, { processingStatus, finalStatus });
+  };
+
+  const handleProcessingTypeUpdate = (isPremium: boolean) => {
+    if (isPremium) {
+      onUpdate(entry.id, { processingStatus: "Premium Processing" });
+    } else {
+      // Revert to In Progress (keep existing finalStatus)
+      onUpdate(entry.id, { processingStatus: "In Progress" });
+    }
+  };
 
   return (
     <div>
@@ -88,11 +146,9 @@ export function MyCaseView({ entry, onUpdate, onDelete }: MyCaseViewProps) {
           )}
         </div>
 
-        {/* Email row — read-only, locked to Google account */}
+        {/* Email row */}
         <div style={{ background: C.cardAlt, borderRadius: 12, padding: "14px 16px", marginBottom: 24, border: `1px solid ${C.border}` }}>
-          <div style={{ fontSize: 11, color: C.purpleLight, fontWeight: 700, letterSpacing: 1, textTransform: "uppercase", marginBottom: 8 }}>
-            Email Address
-          </div>
+          <div style={{ fontSize: 11, color: C.purpleLight, fontWeight: 700, letterSpacing: 1, textTransform: "uppercase", marginBottom: 8 }}>Email Address</div>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke={C.muted} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
             <span style={{ fontSize: 13, color: entry.email ? C.text : C.muted }}>
@@ -104,9 +160,32 @@ export function MyCaseView({ entry, onUpdate, onDelete }: MyCaseViewProps) {
 
         {/* Radio selectors */}
         <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 20, marginBottom: 28 }}>
-          <RadioSection label="Lottery Status"    current={entry.lotteryStatus}    options={LOTTERY_STATUSES}    onSelect={v => onUpdate(entry.id, { lotteryStatus: v })} />
-          <RadioSection label="Processing Status" current={entry.processingStatus} options={PROCESSING_STATUSES} onSelect={v => onUpdate(entry.id, { processingStatus: v })} />
-          <RadioSection label="Final Decision"    current={entry.finalStatus}      options={FINAL_STATUSES}      onSelect={v => onUpdate(entry.id, { finalStatus: v })} />
+          <RadioSection
+            label="Lottery Status"
+            current={entry.lotteryStatus}
+            options={LOTTERY_STATUSES}
+            onSelect={v => onUpdate(entry.id, { lotteryStatus: v })}
+          />
+          {entry.lotteryStatus === "Selected" && (
+            <>
+              <RadioSection
+                label="Case Status"
+                current={currentCaseStatus}
+                options={CASE_STATUS_MAIN}
+                onSelect={handleCaseStatusUpdate}
+              />
+              <RadioSection
+                label="RFE"
+                current={currentCaseStatus}
+                options={CASE_STATUS_RFE}
+                onSelect={handleCaseStatusUpdate}
+              />
+              <ProcessingTypeToggle
+                isPremium={isPremiumProcessing}
+                onChange={handleProcessingTypeUpdate}
+              />
+            </>
+          )}
         </div>
 
         {/* Delete zone */}
@@ -128,4 +207,3 @@ export function MyCaseView({ entry, onUpdate, onDelete }: MyCaseViewProps) {
     </div>
   );
 }
-

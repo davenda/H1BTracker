@@ -6,7 +6,7 @@ import { useBreak } from "@/context/theme";
 import { Avatar } from "@/components/ui/Avatar";
 import { Pill } from "@/components/ui/StatusPill";
 import type { H1BCase, CaseFormState } from "@/types";
-import { LOTTERY_STATUSES, PROCESSING_STATUSES, FINAL_STATUSES, CAP_TYPES, WAGE_LEVELS } from "@/types";
+import { LOTTERY_STATUSES, PROCESSING_STATUSES, FINAL_STATUSES, CAP_TYPES, WAGE_LEVELS, CASE_STATUS_MAIN, CASE_STATUS_RFE, mergeCaseStatus, splitCaseStatus } from "@/types";
 
 // ── ChipBtn — module-level so React never unmounts/remounts it ─────────────
 function ChipBtn({ active, onClick, children, accent }: {
@@ -87,6 +87,7 @@ function CaseCard({ entry, isMe, onUpdate }: {
             {isMe && <span style={{ fontSize: 10, background: "linear-gradient(135deg,#7c4dff,#b47cff)", color: "#fff", borderRadius: 999, padding: "2px 8px", fontWeight: 800, flexShrink: 0 }}>YOU</span>}
             {!isMobile && entry.consultant && <span style={{ fontSize: 12, color: C.muted }}>· {entry.consultant}</span>}
           </div>
+          {isMobile && entry.consultant && <div style={{ fontSize: 11, color: C.muted, marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 200 }}>{entry.consultant}</div>}
           <div style={{ display: "flex", gap: 5, marginTop: 6, flexWrap: "wrap" }}>
             <span style={{ fontSize: 10, background: C.cardAlt, color: C.muted, borderRadius: 8, padding: "2px 7px", fontWeight: 600, border: `1px solid ${C.border}` }}>{entry.wageLevel}</span>
             <span style={{ fontSize: 10, background: C.cardAlt, color: C.muted, borderRadius: 8, padding: "2px 7px", fontWeight: 600, border: `1px solid ${C.border}` }}>{entry.capType}</span>
@@ -94,7 +95,7 @@ function CaseCard({ entry, isMe, onUpdate }: {
           </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
-          {!isMobile && <Pill label={entry.finalStatus} />}
+          {!isMobile && <Pill label={mergeCaseStatus(entry.processingStatus, entry.finalStatus)} />}
           <span style={{ color: C.muted, fontSize: 12 }}>{expanded ? "▲" : "▼"}</span>
         </div>
       </div>
@@ -102,10 +103,16 @@ function CaseCard({ entry, isMe, onUpdate }: {
       {expanded && (
         <div style={{ borderTop: `1px solid ${C.border}`, padding: "16px 20px", background: C.cardAlt }}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px 24px", marginBottom: 14 }}>
-            {([["Lottery", entry.lotteryStatus], ["Processing", entry.processingStatus], ["Final", entry.finalStatus], ["Wage", entry.wageLevel], ["Cap", entry.capType]] as [string, string][]).map(([l, v]) => (
+            {([
+              ["Lottery",  entry.lotteryStatus],
+              ["Status",   mergeCaseStatus(entry.processingStatus, entry.finalStatus)],
+              ["Type",     entry.processingStatus === "Premium Processing" ? "Premium Processing" : "Regular Processing"],
+              ["Wage",     entry.wageLevel],
+              ["Cap",      entry.capType],
+            ] as [string, string][]).map(([l, v]) => (
               <div key={l}>
                 <div style={{ fontSize: 10, color: C.muted, letterSpacing: 0.8, textTransform: "uppercase", marginBottom: 5, fontWeight: 600 }}>{l}</div>
-                <div style={{ fontSize: 13, color: C.text }}>{["Lottery","Processing","Final"].includes(l) ? <Pill label={v} /> : v}</div>
+                <div style={{ fontSize: 13, color: C.text }}>{["Lottery","Status","Type"].includes(l) ? <Pill label={v} /> : v}</div>
               </div>
             ))}
             {entry.selectionDate && (
@@ -120,9 +127,23 @@ function CaseCard({ entry, isMe, onUpdate }: {
           )}
           {isMe && (
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <QuickUpdate label="Lottery"    options={LOTTERY_STATUSES}    onSelect={v => onUpdate(entry.id, { lotteryStatus: v })}    current={entry.lotteryStatus}    isOpen={openDropdown === "lottery"}    onToggle={() => setOpenDropdown(openDropdown === "lottery" ? null : "lottery")} />
-              <QuickUpdate label="Processing" options={PROCESSING_STATUSES} onSelect={v => onUpdate(entry.id, { processingStatus: v })} current={entry.processingStatus} isOpen={openDropdown === "processing"} onToggle={() => setOpenDropdown(openDropdown === "processing" ? null : "processing")} />
-              <QuickUpdate label="Final"      options={FINAL_STATUSES}      onSelect={v => onUpdate(entry.id, { finalStatus: v })}      current={entry.finalStatus}      isOpen={openDropdown === "final"}      onToggle={() => setOpenDropdown(openDropdown === "final" ? null : "final")} />
+              <QuickUpdate label="Lottery" options={LOTTERY_STATUSES} onSelect={v => onUpdate(entry.id, { lotteryStatus: v })} current={entry.lotteryStatus} isOpen={openDropdown === "lottery"} onToggle={() => setOpenDropdown(openDropdown === "lottery" ? null : "lottery")} />
+              <QuickUpdate
+                label="Case Status"
+                options={[...CASE_STATUS_MAIN, ...CASE_STATUS_RFE]}
+                onSelect={v => { const s = splitCaseStatus(v as import("@/types").CaseStatus); onUpdate(entry.id, s); }}
+                current={mergeCaseStatus(entry.processingStatus, entry.finalStatus)}
+                isOpen={openDropdown === "status"}
+                onToggle={() => setOpenDropdown(openDropdown === "status" ? null : "status")}
+              />
+              <QuickUpdate
+                label="Processing Type"
+                options={["Regular Processing", "Premium Processing"]}
+                onSelect={v => onUpdate(entry.id, { processingStatus: v === "Premium Processing" ? "Premium Processing" : "In Progress" })}
+                current={entry.processingStatus === "Premium Processing" ? "Premium Processing" : "Regular Processing"}
+                isOpen={openDropdown === "type"}
+                onToggle={() => setOpenDropdown(openDropdown === "type" ? null : "type")}
+              />
             </div>
           )}
           <div style={{ marginTop: 12, fontSize: 11, color: C.border, display: "flex", gap: 12, flexWrap: "wrap" }}>
@@ -145,15 +166,46 @@ interface CasesSectionProps {
   error: string | null;
   onUpdate: (id: string, data: Partial<CaseFormState>) => Promise<unknown>;
   onGoAdd: () => void;
+  onGoInsights: () => void;
 }
 
-export function CasesSection({ cases, myCase, loading, error, onUpdate, onGoAdd }: CasesSectionProps) {
+export function CasesSection({ cases, myCase, loading, error, onUpdate, onGoAdd, onGoInsights }: CasesSectionProps) {
   const { palette: C } = useTheme();
   const { isMobile } = useBreak();
   const [filterLottery, setFilterLottery] = useState<Set<string>>(new Set());
   const [filterCap,     setFilterCap]     = useState<Set<string>>(new Set());
   const [filterWage,    setFilterWage]    = useState<Set<string>>(new Set());
   const [search,        setSearch]        = useState("");
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const searchRef = useRef<HTMLDivElement>(null);
+
+  // Close suggestions on outside click
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      if (searchRef.current && !searchRef.current.contains(e.target as Node))
+        setShowSuggestions(false);
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, []);
+
+  // Build deduplicated suggestions from existing cases
+  const suggestions = search.trim().length > 0
+    ? Array.from(new Set([
+        ...cases.map(c => c.employer).filter(Boolean),
+        ...cases.map(c => c.consultant).filter(Boolean),
+      ] as string[]))
+        .filter(s => s.toLowerCase().includes(search.toLowerCase()) && s.toLowerCase() !== search.toLowerCase())
+        .sort((a, b) => {
+          // Prioritise starts-with matches
+          const aStarts = a.toLowerCase().startsWith(search.toLowerCase());
+          const bStarts = b.toLowerCase().startsWith(search.toLowerCase());
+          if (aStarts && !bStarts) return -1;
+          if (!aStarts && bStarts) return 1;
+          return a.localeCompare(b);
+        })
+        .slice(0, 8)
+    : [];
 
   // Toggle a value in a Set; empty Set = "All"
   const toggle = (setter: React.Dispatch<React.SetStateAction<Set<string>>>, value: string) => {
@@ -194,20 +246,119 @@ export function CasesSection({ cases, myCase, loading, error, onUpdate, onGoAdd 
         ))}
       </div>
 
+      {/* Insights CTA */}
+      <button
+        onClick={onGoInsights}
+        style={{
+          width: "100%",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          background: "linear-gradient(135deg, #7c4dff22, #0ea5e922)",
+          border: "1px solid #7c4dff55",
+          borderRadius: 16,
+          padding: isMobile ? "12px 16px" : "14px 20px",
+          marginBottom: 20,
+          cursor: "pointer",
+          color: C.text,
+          textAlign: "left",
+          gap: 12,
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <div style={{
+            background: "linear-gradient(135deg,#7c4dff,#b47cff)",
+            borderRadius: 10,
+            width: 36, height: 36,
+            display: "flex", alignItems: "center", justifyContent: "center",
+            flexShrink: 0,
+          }}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/>
+              <line x1="6" y1="20" x2="6" y2="14"/><line x1="2" y1="20" x2="22" y2="20"/>
+            </svg>
+          </div>
+          <div>
+            <div style={{ fontSize: 13, fontWeight: 700, color: C.purpleLight }}>View Insights & Charts</div>
+            <div style={{ fontSize: 11, color: C.muted, marginTop: 2 }}>
+              Lottery rates, wage levels, top employers & more
+            </div>
+          </div>
+        </div>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={C.muted} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <polyline points="9 18 15 12 9 6"/>
+        </svg>
+      </button>
+
       {/* Filter bar */}
       <div style={{ background: C.card, borderRadius: 20, border: `1px solid ${C.border}`, padding: "14px 18px", marginBottom: 20 }}>
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          {/* Search */}
-          <div style={{ position: "relative" }}>
-            <span style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", color: C.muted, display: "flex" }}>
+          {/* Search with autocomplete */}
+          <div ref={searchRef} style={{ position: "relative" }}>
+            <span style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", color: C.muted, display: "flex", zIndex: 1 }}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
             </span>
             <input
               placeholder="Search employer or law firm…"
               value={search}
-              onChange={e => setSearch(e.target.value)}
-              style={{ width: "100%", background: C.cardAlt, border: `1px solid ${C.border}`, borderRadius: 10, padding: "8px 12px 8px 34px", fontSize: 13, color: C.text, outline: "none", boxSizing: "border-box" }}
+              onChange={e => { setSearch(e.target.value); setShowSuggestions(true); }}
+              onFocus={() => setShowSuggestions(true)}
+              style={{ width: "100%", background: C.cardAlt, border: `1px solid ${showSuggestions && suggestions.length > 0 ? C.purple : C.border}`, borderRadius: showSuggestions && suggestions.length > 0 ? "10px 10px 0 0" : 10, padding: "8px 32px 8px 34px", fontSize: 13, color: C.text, outline: "none", boxSizing: "border-box", transition: "border-color 0.15s" }}
             />
+            {search && (
+              <button
+                onClick={() => { setSearch(""); setShowSuggestions(false); }}
+                style={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)", background: "none", border: "none", color: C.muted, cursor: "pointer", display: "flex", padding: 2 }}
+              >
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </button>
+            )}
+            {/* Suggestions dropdown */}
+            {showSuggestions && suggestions.length > 0 && (
+              <div style={{
+                position: "absolute", top: "100%", left: 0, right: 0, zIndex: 50,
+                background: C.card, border: `1px solid ${C.purple}`, borderTop: "none",
+                borderRadius: "0 0 10px 10px", overflow: "hidden",
+                boxShadow: "0 8px 24px rgba(0,0,0,0.4)",
+              }}>
+                {suggestions.map((s, i) => {
+                  const isEmployer = cases.some(c => c.employer === s);
+                  const lq = search.toLowerCase();
+                  const li = s.toLowerCase().indexOf(lq);
+                  return (
+                    <button
+                      key={s}
+                      onMouseDown={e => { e.preventDefault(); setSearch(s); setShowSuggestions(false); }}
+                      style={{
+                        display: "flex", alignItems: "center", gap: 10, width: "100%",
+                        padding: "9px 14px", border: "none", background: "transparent",
+                        cursor: "pointer", textAlign: "left",
+                        borderTop: i > 0 ? `1px solid ${C.border}` : "none",
+                      }}
+                      onMouseEnter={e => (e.currentTarget.style.background = C.cardAlt)}
+                      onMouseLeave={e => (e.currentTarget.style.background = "transparent")}
+                    >
+                      <span style={{ color: C.muted, flexShrink: 0 }}>
+                        {isEmployer
+                          ? <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-4 0v2"/><path d="M8 7V5a2 2 0 0 0-4 0v2"/></svg>
+                          : <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                        }
+                      </span>
+                      <span style={{ fontSize: 13, color: C.text, flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {li >= 0 ? (
+                          <>
+                            {s.slice(0, li)}
+                            <strong style={{ color: C.purpleLight }}>{s.slice(li, li + lq.length)}</strong>
+                            {s.slice(li + lq.length)}
+                          </>
+                        ) : s}
+                      </span>
+                      <span style={{ fontSize: 10, color: C.muted, flexShrink: 0 }}>{isEmployer ? "Employer" : "Law Firm"}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
           {/* Chips — multi-select, scrollable */}
           <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 2 }}>

@@ -27,8 +27,9 @@ function createPrismaClient() {
     url = `file:${path.resolve(process.cwd(), rel)}`;
   }
 
-  // PrismaLibSql (v7) takes a config object, not a pre-created client
-  const adapter = new PrismaLibSql({ url });
+  // For remote Turso/libsql databases, pass the auth token
+  const authToken = process.env.TURSO_AUTH_TOKEN;
+  const adapter = new PrismaLibSql({ url, ...(authToken ? { authToken } : {}) });
 
   return new PrismaClient({
     adapter,

@@ -49,10 +49,16 @@ export async function GET() {
     ).length;
 
     // ── By cap type ──────────────────────────────────────────────
+    // Normalize cap type to handle data variations (e.g. "Masters Cap" vs "Master's Cap")
+    const normalizeCapType = (t: string): string => {
+      const lower = t.toLowerCase().replace(/[^a-z\s]/g, "").trim();
+      return lower.includes("master") ? "Master's Cap" : "Regular Cap";
+    };
     const capTypeMap = new Map<string, CapTypeInsight>();
     for (const c of cases) {
-      const entry = capTypeMap.get(c.capType) ?? {
-        name: c.capType,
+      const key = normalizeCapType(c.capType);
+      const entry = capTypeMap.get(key) ?? {
+        name: key,
         Total: 0,
         Selected: 0,
         Approved: 0,
@@ -60,7 +66,7 @@ export async function GET() {
       entry.Total += 1;
       if (c.lotteryStatus === "Selected") entry.Selected += 1;
       if (c.finalStatus === "Approved") entry.Approved += 1;
-      capTypeMap.set(c.capType, entry);
+      capTypeMap.set(key, entry);
     }
 
     // ── By wage level ────────────────────────────────────────────
@@ -127,7 +133,10 @@ export async function GET() {
           total,
           inProcessingCount,
           byCapType: [...capTypeMap.values()],
-          byWageLevel: [...wageLevelMap.values()],
+          byWageLevel: [...wageLevelMap.values()].sort((a, b) => {
+            const order = ["Level I", "Level II", "Level III", "Level IV"];
+            return order.indexOf(a.level) - order.indexOf(b.level);
+          }),
           byLottery: [...lotteryMap.entries()].map(([name, value]) => ({ name, value })),
           byFinalStatus: [...finalStatusMap.entries()].map(([name, value]) => ({ name, value })),
           topEmployers: [...employerMap.values()]

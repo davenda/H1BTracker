@@ -17,6 +17,9 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "H-1B Tracker — Community Data",
   description: "Track H-1B lottery and processing outcomes shared by the community.",
+  verification: {
+    google: "6sbDSuKlcktIZuDDRsUGUqaR6QJ9sGGNMaaaB3DH998",
+  },
 };
 
 export const viewport: Viewport = {

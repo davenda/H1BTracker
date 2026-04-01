@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useTheme } from "@/context/theme";
 import { useBreak } from "@/context/theme";
 import { useSession } from "@/context/session";
@@ -12,6 +12,8 @@ import { MyCaseView } from "@/components/ui/MyCaseView";
 import { AddCaseForm } from "@/components/ui/AddCaseForm";
 import { LoginGate } from "@/components/ui/AuthComponents";
 import type { H1BCase, CaseFormState } from "@/types";
+
+const PULL_THRESHOLD = 80; // px to trigger refresh
 
 export default function Home() {
   const { palette: C } = useTheme();
@@ -25,15 +27,23 @@ export default function Home() {
   const [error, setError] = useState<string | null>(null);
   const [returning, setReturning] = useState(false);
 
-  // ── Load cases; match "my case" by session email ───────────────────────
-  useEffect(() => {
-    fetch("/api/cases")
+  // ── Pull-to-refresh state ──────────────────────────────────────────────
+  const [pullY, setPullY] = useState(0);           // how far pulled (px)
+  const [refreshing, setRefreshing] = useState(false);
+  const touchStartY = useRef(0);
+  const isPulling = useRef(false);
+
+  // ── Load cases; extracted so it can be called on refresh ──────────────
+  const loadCases = useCallback((currentSession: typeof session) => {
+    setLoading(true);
+    setError(null);
+    return fetch("/api/cases")
       .then((r) => r.json())
       .then((j) => {
         const all: H1BCase[] = j.data ?? [];
         setCases(all);
-        if (session?.user?.email) {
-          const mine = all.find((c) => c.email === session.user!.email);
+        if (currentSession?.user?.email) {
+          const mine = all.find((c) => c.email === currentSession.user!.email);
           if (mine) {
             setMyCase(mine);
             setReturning(true);
@@ -43,7 +53,45 @@ export default function Home() {
       })
       .catch(() => setError("Failed to load cases."))
       .finally(() => setLoading(false));
-  }, [session]); // re-run when session resolves
+  }, []);
+
+  useEffect(() => {
+    loadCases(session);
+  }, [session, loadCases]);
+
+  // ── Touch handlers ─────────────────────────────────────────────────────
+  const onTouchStart = useCallback((e: React.TouchEvent) => {
+    // Only trigger when already scrolled to the very top
+    if (window.scrollY === 0) {
+      touchStartY.current = e.touches[0].clientY;
+      isPulling.current = true;
+    }
+  }, []);
+
+  const onTouchMove = useCallback((e: React.TouchEvent) => {
+    if (!isPulling.current || refreshing) return;
+    const dy = e.touches[0].clientY - touchStartY.current;
+    if (dy > 0) {
+      // Dampen: feel like resistance
+      setPullY(Math.min(dy * 0.45, PULL_THRESHOLD + 20));
+    }
+  }, [refreshing]);
+
+  const onTouchEnd = useCallback(() => {
+    if (!isPulling.current) return;
+    isPulling.current = false;
+    if (pullY >= PULL_THRESHOLD * 0.45) {
+      setRefreshing(true);
+      setPullY(50); // hold indicator in place
+      loadCases(session).finally(() => {
+        setRefreshing(false);
+        setPullY(0);
+      });
+    } else {
+      setPullY(0);
+    }
+  }, [pullY, loadCases, session]);
+
 
   // ── Mutations ──────────────────────────────────────────────────────────
   const createCase = useCallback(
@@ -99,13 +147,55 @@ export default function Home() {
 
   return (
     <div
+      onTouchStart={onTouchStart}
+      onTouchMove={onTouchMove}
+      onTouchEnd={onTouchEnd}
       style={{
         minHeight: "100vh",
         background: C.bg,
         color: C.text,
         fontFamily: "'Inter', -apple-system, sans-serif",
+        // Shift content down while pulling
+        transform: pullY > 0 ? `translateY(${pullY}px)` : undefined,
+        transition: isPulling.current ? "none" : "transform 0.3s ease",
       }}
     >
+      {/* Pull-to-refresh indicator */}
+      {pullY > 0 && (
+        <div style={{
+          position: "fixed",
+          top: 12,
+          left: "50%",
+          transform: "translateX(-50%)",
+          zIndex: 9999,
+          display: "flex",
+          alignItems: "center",
+          gap: 8,
+          background: C.card,
+          border: `1px solid ${C.border}`,
+          borderRadius: 999,
+          padding: "6px 16px 6px 10px",
+          fontSize: 12,
+          fontWeight: 600,
+          color: C.purpleLight,
+          boxShadow: "0 4px 20px rgba(0,0,0,0.35)",
+          opacity: Math.min(pullY / (PULL_THRESHOLD * 0.45), 1),
+        }}>
+          <svg
+            width="16" height="16" viewBox="0 0 24 24"
+            fill="none" stroke="currentColor" strokeWidth="2.5"
+            strokeLinecap="round" strokeLinejoin="round"
+            style={{
+              animation: refreshing ? "spin 0.8s linear infinite" : "none",
+              transform: refreshing ? undefined : `rotate(${Math.min(pullY / PULL_THRESHOLD, 1) * 360}deg)`,
+            }}
+          >
+            <polyline points="23 4 23 10 17 10"/>
+            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+          </svg>
+          {refreshing ? "Refreshing…" : pullY >= PULL_THRESHOLD * 0.45 ? "Release to refresh" : "Pull to refresh"}
+        </div>
+      )}
       {/* Welcome-back toast */}
       {returning && (
         <div
@@ -181,6 +271,7 @@ export default function Home() {
             error={error}
             onUpdate={updateCase}
             onGoAdd={() => setTab(myCase ? "my-case" : "add-case")}
+            onGoInsights={() => setTab("insights")}
           />
         )}
         {activeTab === "insights" && <InsightsSection />}
@@ -196,13 +287,16 @@ export default function Home() {
           status === "unauthenticated" ? (
             <LoginGate onContinue={() => {}} />
           ) : (
-            <AddCaseForm onCreate={createCase} />
+            <AddCaseForm onCreate={createCase} cases={cases} />
           )
         )}
       </div>
 
       <Footer />
-      <style>{`@keyframes slideIn { from { opacity:0; transform:translateX(20px); } to { opacity:1; transform:translateX(0); } }`}</style>
+      <style>{`
+        @keyframes slideIn { from { opacity:0; transform:translateX(20px); } to { opacity:1; transform:translateX(0); } }
+        @keyframes spin { from { transform:rotate(0deg); } to { transform:rotate(360deg); } }
+      `}</style>
     </div>
   );
 }

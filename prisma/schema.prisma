@@ -19,7 +19,7 @@ model Case {
   capType          String
   lotteryStatus    String   @default("Pending")
   processingStatus String   @default("Not Started")
-  finalStatus      String   @default("Pending")
+  finalStatus      String   @default("Not Started")
   selectionDate    DateTime?
   notes            String?
   createdAt        DateTime @default(now())

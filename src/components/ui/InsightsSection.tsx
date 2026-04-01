@@ -73,10 +73,11 @@ export function InsightsSection() {
   ].filter(d => d.value > 0);
 
   const finalData = [
-    { name: "Approved",  value: approvedCount, fill: C.green },
-    { name: "Denied",    value: data.byFinalStatus.find(d => d.name === "Denied")?.value ?? 0,    fill: C.red },
-    { name: "Pending",   value: data.byFinalStatus.find(d => d.name === "Pending")?.value ?? 0,   fill: C.yellow },
-    { name: "Withdrawn", value: data.byFinalStatus.find(d => d.name === "Withdrawn")?.value ?? 0, fill: C.muted },
+    { name: "Approved",     value: approvedCount, fill: C.green },
+    { name: "Denied",       value: data.byFinalStatus.find(d => d.name === "Denied")?.value ?? 0,       fill: C.red },
+    { name: "Pending",      value: data.byFinalStatus.find(d => d.name === "Pending")?.value ?? 0,      fill: C.yellow },
+    { name: "Not Started",  value: data.byFinalStatus.find(d => d.name === "Not Started")?.value ?? 0,  fill: C.muted },
+    { name: "Withdrawn",    value: data.byFinalStatus.find(d => d.name === "Withdrawn")?.value ?? 0,    fill: C.border },
   ].filter(d => d.value > 0);
 
   const funnelData = [

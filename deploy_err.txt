@@ -1,0 +1,16 @@
+Deployments: 200
+  dpl_AiQKcD4Lgdpem7hve7ja7kvNwBwq h1b-tracker-bxfwg2w6y-lucy10.vercel.app
+  dpl_ZYm9SVVEC1bF4XrzcaXHtBohyEGK h1b-tracker-rns0m9gto-lucy10.vercel.app
+  dpl_DVkoYvcePPNowjYH9oroS7XvNtUT h1b-tracker-dcp697qci-lucy10.vercel.app
+  dpl_EtyW5n4W9CNAszcUHm959BjKksE1 h1b-tracker-hbjc3elg6-lucy10.vercel.app
+  dpl_72FZcc2aqQZVoVsN9BSKHxYchJ3H h1b-tracker-d4oyb1ws0-lucy10.vercel.app
+
+Redeploying dpl_AiQKcD4Lgdpem7hve7ja7kvNwBwq...
+Redeploy: 200
+New deployment: dpl_99rYs9ySpsGnsiL76tEWbLMRJ7dj -> h1b-tracker-4w8ze0qen-lucy10.vercel.app
+Waiting for build to complete...
+  [15s] state=BUILDING
+  [30s] state=BUILDING
+  [45s] state=READY
+Build complete! Testing API...
+API HTTP 500: b'{"error":"SERVER_ERROR: Server returned HTTP status 401"}'

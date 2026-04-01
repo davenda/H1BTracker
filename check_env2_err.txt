@@ -1,0 +1,3 @@
+TURSO_AUTH_TOKEN: id=uOsmJ3Cwn7slQ3vk len=0 ends=['']
+AUTH_SECRET: id=9SeI9bsgWm4eRJgM len=0 ends=['']
+DATABASE_URL: id=hZDd1lFPveeCXVMj len=52 ends=['rso.io']

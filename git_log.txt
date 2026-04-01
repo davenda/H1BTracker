@@ -1,0 +1,3 @@
+0ee4d61 Vercel + Turso deployment config
+ec1062a H1B Tracker: Next.js + Prisma + Google Auth, Vercel-ready
+00dd33e Initial commit from Create Next App

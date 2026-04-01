@@ -1,0 +1,9 @@
+New DB token generated, length: 267
+Turso query OK: {"baton": null, "base_url": null, "results": [{"type": "ok", "response": {"type": "execute", "result": {"cols": [{"name": "cnt", "decltype": null}], "rows": [[{"type": "integer", "value": "45"}]], "affected_row_count": 0, "last_insert_rowid": null, "replication_index": null, "rows_read": 1, "rows_wr
+GET envs: 200, count: 7
+Deleting TURSO_AUTH_TOKEN id=T2e5TkBc5nF9isi5
+  DELETE: 200
+Create TURSO_AUTH_TOKEN: 200 id=uOsmJ3Cwn7slQ3vk
+GET deployments: 200
+Redeploying dpl_ZYm9SVVEC1bF4XrzcaXHtBohyEGK...
+Redeploy: 200, url: h1b-tracker-bxfwg2w6y-lucy10.vercel.app

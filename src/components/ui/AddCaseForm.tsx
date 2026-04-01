@@ -1,19 +1,20 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useTheme } from "@/context/theme";
 import { useBreak } from "@/context/theme";
 import { useSession } from "@/context/session";
-import type { CaseFormState } from "@/types";
-import { WAGE_LEVELS, CAP_TYPES, LOTTERY_STATUSES } from "@/types";
+import type { CaseFormState, H1BCase } from "@/types";
+import { WAGE_LEVELS, CAP_TYPES, LOTTERY_STATUSES, CASE_STATUS_MAIN, CASE_STATUS_RFE, splitCaseStatus } from "@/types";
 
 const DEFAULT: CaseFormState = {
-  email: "", employer: "", consultant: "N/A", wageLevel: "", capType: "",
-  lotteryStatus: "Pending", processingStatus: "Not Started", finalStatus: "Pending",
+  email: "", employer: "", consultant: "", wageLevel: "", capType: "",
+  lotteryStatus: "Pending", processingStatus: "Not Started", finalStatus: "Not Started",
   selectionDate: "", notes: "",
 };
 
 interface AddCaseFormProps {
   onCreate: (payload: CaseFormState & { userId: string }) => Promise<unknown>;
+  cases?: H1BCase[];
 }
 
 // ── These MUST be at module level so React doesn't remount them on every render ──
@@ -59,15 +60,106 @@ function DarkInput({ placeholder, value, onChange, type = "text", readOnly = fal
   );
 }
 
+// ── Autocomplete Input ──────────────────────────────────────────────────────
+function AutocompleteInput({ placeholder, value, onChange, suggestions }: {
+  placeholder: string;
+  value: string;
+  onChange: (v: string) => void;
+  suggestions: string[];
+}) {
+  const { palette: C } = useTheme();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, []);
+
+  const filtered = value.trim().length > 0
+    ? suggestions
+        .filter(s => s.toLowerCase().includes(value.toLowerCase()) && s.toLowerCase() !== value.toLowerCase())
+        .sort((a, b) => {
+          const aS = a.toLowerCase().startsWith(value.toLowerCase());
+          const bS = b.toLowerCase().startsWith(value.toLowerCase());
+          if (aS && !bS) return -1;
+          if (!aS && bS) return 1;
+          return a.localeCompare(b);
+        })
+        .slice(0, 6)
+    : [];
+
+  const lq = value.toLowerCase();
+
+  return (
+    <div ref={ref} style={{ position: "relative" }}>
+      <input
+        type="text"
+        placeholder={placeholder}
+        value={value}
+        onChange={e => { onChange(e.target.value); setOpen(true); }}
+        onFocus={() => setOpen(true)}
+        style={{
+          width: "100%", background: C.cardAlt,
+          border: `1px solid ${open && filtered.length > 0 ? C.purple : C.border}`,
+          borderRadius: open && filtered.length > 0 ? "12px 12px 0 0" : 12,
+          padding: "11px 14px", fontSize: 13, color: C.text,
+          outline: "none", boxSizing: "border-box", transition: "border-color 0.15s",
+        }}
+      />
+      {open && filtered.length > 0 && (
+        <div style={{
+          position: "absolute", top: "100%", left: 0, right: 0, zIndex: 100,
+          background: C.card, border: `1px solid ${C.purple}`, borderTop: "none",
+          borderRadius: "0 0 12px 12px", overflow: "hidden",
+          boxShadow: "0 8px 24px rgba(0,0,0,0.4)",
+        }}>
+          {filtered.map((s, i) => {
+            const li = s.toLowerCase().indexOf(lq);
+            return (
+              <button
+                key={s}
+                onMouseDown={e => { e.preventDefault(); onChange(s); setOpen(false); }}
+                style={{
+                  display: "block", width: "100%", padding: "9px 14px",
+                  border: "none", borderTop: i > 0 ? `1px solid ${C.border}` : "none",
+                  background: "transparent", cursor: "pointer", textAlign: "left",
+                  fontSize: 13, color: C.text,
+                }}
+                onMouseEnter={e => (e.currentTarget.style.background = C.cardAlt)}
+                onMouseLeave={e => (e.currentTarget.style.background = "transparent")}
+              >
+                {li >= 0 ? (
+                  <>
+                    {s.slice(0, li)}
+                    <strong style={{ color: C.purpleLight }}>{s.slice(li, li + lq.length)}</strong>
+                    {s.slice(li + lq.length)}
+                  </>
+                ) : s}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ── Main form component ─────────────────────────────────────────────────────
 
-export function AddCaseForm({ onCreate }: AddCaseFormProps) {
+export function AddCaseForm({ onCreate, cases = [] }: AddCaseFormProps) {
   const { palette: C } = useTheme();
   const { isMobile } = useBreak();
   const { data: session } = useSession();
   const [form, setForm] = useState<CaseFormState>(DEFAULT);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Track premium vs regular as a UI toggle; merged into processingStatus on submit
+  const [isPremium, setIsPremium] = useState(false);
+  const [caseStatus, setCaseStatus] = useState<string>("Not Started");
 
   // Pre-fill email from Google session
   useEffect(() => {
@@ -88,14 +180,21 @@ export function AddCaseForm({ onCreate }: AddCaseFormProps) {
     setError(null);
     try {
       const userId = session?.user?.id ?? crypto.randomUUID();
-      await onCreate({ ...form, userId });
+      const { processingStatus: ps, finalStatus } = splitCaseStatus(caseStatus as import("@/types").CaseStatus);
+      const processingStatus = isPremium ? "Premium Processing" : ps;
+      await onCreate({ ...form, processingStatus, finalStatus, consultant: form.consultant.trim() || "N/A", userId });
       setForm(DEFAULT);
+      setIsPremium(false);
+      setCaseStatus("Not Started");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to submit.");
     } finally {
       setSaving(false);
     }
   };
+
+  const employerSuggestions = Array.from(new Set(cases.map(c => c.employer).filter(Boolean) as string[])).sort();
+  const consultantSuggestions = Array.from(new Set(cases.map(c => c.consultant).filter(Boolean) as string[])).sort();
 
   return (
     <div style={{ maxWidth: isMobile ? "100%" : 580 }}>
@@ -130,10 +229,20 @@ export function AddCaseForm({ onCreate }: AddCaseFormProps) {
             </div>
           </FormField>
           <FormField label="Employer / Petitioner">
-            <DarkInput placeholder="e.g. Google" value={form.employer} onChange={v => set("employer", v)} />
+            <AutocompleteInput
+              placeholder="e.g. Google"
+              value={form.employer}
+              onChange={v => set("employer", v)}
+              suggestions={employerSuggestions}
+            />
           </FormField>
           <FormField label="Immigration Consultant / Law Firm" optional>
-            <DarkInput placeholder="e.g. Berry Appleman & Leiden" value={form.consultant} onChange={v => set("consultant", v)} />
+            <AutocompleteInput
+              placeholder="e.g. Berry Appleman & Leiden"
+              value={form.consultant}
+              onChange={v => set("consultant", v)}
+              suggestions={consultantSuggestions}
+            />
           </FormField>
           <FormField label="Current Lottery Status">
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -141,14 +250,50 @@ export function AddCaseForm({ onCreate }: AddCaseFormProps) {
             </div>
           </FormField>
           {form.lotteryStatus === "Selected" && (
-            <FormField label="Selection Date & Time" optional hint="when you received selection notification">
-              <DarkInput
-                type="datetime-local"
-                placeholder=""
-                value={form.selectionDate}
-                onChange={v => set("selectionDate", v)}
-              />
-            </FormField>
+            <>
+              <FormField label="Selection Date & Time" optional hint="when you received selection notification">
+                <DarkInput
+                  type="datetime-local"
+                  placeholder=""
+                  value={form.selectionDate}
+                  onChange={v => set("selectionDate", v)}
+                />
+              </FormField>
+
+              {/* Single unified status field — two groups */}
+              <FormField label="Case Status">
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  {CASE_STATUS_MAIN.map(s => (
+                    <SegBtn key={s} active={caseStatus === s} onClick={() => setCaseStatus(s)}>
+                      {s}
+                    </SegBtn>
+                  ))}
+                </div>
+              </FormField>
+
+              {/* RFE — separate category */}
+              <FormField label="RFE">
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  {CASE_STATUS_RFE.map(s => (
+                    <SegBtn key={s} active={caseStatus === s} onClick={() => setCaseStatus(s)}>
+                      {s}
+                    </SegBtn>
+                  ))}
+                </div>
+              </FormField>
+
+              {/* Processing Type — always separate from status */}
+              <FormField label="Processing Type">
+                <div style={{ display: "flex", gap: 8 }}>
+                  <SegBtn active={!isPremium} onClick={() => setIsPremium(false)}>
+                    Regular Processing
+                  </SegBtn>
+                  <SegBtn active={isPremium} onClick={() => setIsPremium(true)}>
+                    Premium Processing
+                  </SegBtn>
+                </div>
+              </FormField>
+            </>
           )}
           <FormField label="Notes" optional>
             <textarea

@@ -1,0 +1,6 @@
+GET envs (decrypt): 200
+  TURSO_AUTH_TOKEN target=['production', 'preview'] value_tail=[NONE] len=0
+  AUTH_TRUST_HOST target=['production', 'preview'] value_tail=[true] len=4
+  AUTH_URL target=['production'] value_tail=[b-tracker.vercel.app] len=30
+  AUTH_SECRET target=['production', 'preview'] value_tail=[NONE] len=0
+  DATABASE_URL target=['production', 'preview'] value_tail=[s-us-east-2.turso.io] len=52

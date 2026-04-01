@@ -22,14 +22,15 @@ function createPrismaClient() {
   if (!url) throw new Error("DATABASE_URL environment variable is not set");
 
   // libsql requires an absolute file:// URL — convert relative file:. paths
-  // turbopackIgnore: true
   if (url.startsWith("file:./") || url.startsWith("file:../")) {
     const rel = url.replace(/^file:/, "");
-    url = `file:${path.resolve(/*turbopackIgnore: true*/ process.cwd(), rel)}`;
+    url = `file:${path.resolve(process.cwd(), rel)}`;
   }
 
-  // PrismaLibSql (v7) takes a config object, not a pre-created client
-  const adapter = new PrismaLibSql({ url });
+  // For remote Turso/libsql databases, pass the auth token.
+  // Guard against empty string — an empty token causes a 401 from Turso.
+  const authToken = process.env.TURSO_AUTH_TOKEN?.trim() || undefined;
+  const adapter = new PrismaLibSql({ url, ...(authToken ? { authToken } : {}) });
 
   return new PrismaClient({
     adapter,

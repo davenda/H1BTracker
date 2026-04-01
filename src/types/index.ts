@@ -16,7 +16,43 @@ export const PROCESSING_STATUSES = [
   "RFE Received",
   "RFE Responded",
 ] as const;
-export const FINAL_STATUSES = ["Pending", "Approved", "Denied", "Withdrawn"] as const;
+export const FINAL_STATUSES = ["Not Started", "Pending", "Approved", "Denied", "Withdrawn"] as const;
+
+// ── Unified case status (merges processing + final into one flow) ──
+export const CASE_STATUS_MAIN = [
+  "Not Started",
+  "In Progress",
+  "Approved",
+  "Denied",
+  "Withdrawn",
+] as const;
+
+export const CASE_STATUS_RFE = [
+  "RFE Received",
+  "RFE Responded",
+] as const;
+
+export const CASE_STATUSES = [...CASE_STATUS_MAIN, ...CASE_STATUS_RFE] as const;
+export type CaseStatus = (typeof CASE_STATUSES)[number];
+
+// Map a unified status → { processingStatus, finalStatus } for DB storage
+export function splitCaseStatus(status: CaseStatus): { processingStatus: string; finalStatus: string } {
+  switch (status) {
+    case "Approved":   return { processingStatus: "In Progress", finalStatus: "Approved" };
+    case "Denied":     return { processingStatus: "In Progress", finalStatus: "Denied" };
+    case "Withdrawn":  return { processingStatus: "In Progress", finalStatus: "Withdrawn" };
+    default:           return { processingStatus: status,        finalStatus: "Pending" };
+  }
+}
+
+// Reconstruct the unified CaseStatus from the two DB fields
+export function mergeCaseStatus(processingStatus: string, finalStatus: string): CaseStatus {
+  if (finalStatus === "Approved")  return "Approved";
+  if (finalStatus === "Denied")    return "Denied";
+  if (finalStatus === "Withdrawn") return "Withdrawn";
+  if (CASE_STATUSES.includes(processingStatus as CaseStatus)) return processingStatus as CaseStatus;
+  return "Not Started";
+}
 
 // ── Derived union types ────────────────────────────────────────
 export type WageLevel = (typeof WAGE_LEVELS)[number];
